@@ -34,6 +34,17 @@ from src.schema import Annotation
 from src.schema_version import CODEBOOK_VERSION
 from src.validate_data import load_jsonl
 
+
+def wilson_ci(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
+    """Compute 95% Wilson score confidence interval for binomial proportions."""
+    if total <= 0:
+        return 0.0, 0.0
+    p = successes / total
+    denom = 1.0 + (z * z) / total
+    center = (p + (z * z) / (2.0 * total)) / denom
+    half = (z * ((p * (1.0 - p) + (z * z) / (4.0 * total)) / total) ** 0.5) / denom
+    return round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)
+
 PRELABEL_PROMPT_TEMPLATE = """তুমি একজন কঠোর বাংলা তথ্য-যাচাইকারী। নিচের প্রশ্ন, সঠিক উত্তর (gold answer), প্রমাণ, এবং একটি মডেলের উত্তর দেওয়া আছে। মডেলের উত্তরটি মূল্যায়ন করো।
 
 প্রশ্ন: {question}
@@ -109,11 +120,9 @@ def _validate_parsed_labels(text: str) -> dict | None:
     return parsed
 
 
-def prelabel_one(adapter, item: dict, generation: dict) -> dict | None:
-    """Call the pre-label model for one generation. Returns a parsed,
-    validated label dict, or None if the model's output couldn't be parsed
-    (logged, not raised, so one bad response doesn't abort the whole batch).
-    Retries once with strict reformatting prompt if initial output is invalid."""
+def prelabel_one_with_stats(adapter, item: dict, generation: dict) -> tuple[dict | None, str]:
+    """Call pre-label model, returning `(parsed_dict, outcome)` where outcome is
+    `'initial_ok'`, `'retry_ok'`, or `'failed'`."""
     evidence = item.get("gold_answer_evidence") or item.get("evidence_text") or item.get("gold_answer", "")
     question = item["question_bn"] if generation["language"] == "bn" else item["question_banglish"]
 
@@ -127,7 +136,7 @@ def prelabel_one(adapter, item: dict, generation: dict) -> dict | None:
     result = adapter.generate(prompt)
     parsed = _validate_parsed_labels(result.text)
     if parsed is not None:
-        return parsed
+        return parsed, "initial_ok"
 
     # Retry once with strict reformatting prompt if non-empty output failed validation
     if result.text:
@@ -135,9 +144,15 @@ def prelabel_one(adapter, item: dict, generation: dict) -> dict | None:
         retry_result = adapter.generate(retry_prompt)
         retry_parsed = _validate_parsed_labels(retry_result.text)
         if retry_parsed is not None:
-            return retry_parsed
+            return retry_parsed, "retry_ok"
 
-    return None
+    return None, "failed"
+
+
+def prelabel_one(adapter, item: dict, generation: dict) -> dict | None:
+    """Call the pre-label model for one generation (backward-compatible wrapper)."""
+    parsed, _ = prelabel_one_with_stats(adapter, item, generation)
+    return parsed
 
 
 def run_prelabeling(
@@ -168,6 +183,8 @@ def run_prelabeling(
 
     n_labeled = len(existing_annotations)
     n_failed = 0
+    initial_ok = 0
+    retry_ok = 0
     verify_required: list[str] = []
 
     # Reconstruct verify_required for existing annotations
@@ -197,8 +214,8 @@ def run_prelabeling(
                     labeler_type="llm",
                     correctness="incorrect",
                     hallucination="yes",
-                    error_type="extrinsic",
-                    abstention_status="unsupported_claim",
+                    error_type="H1",
+                    abstention_status="none",
                     timestamp=datetime.now(timezone.utc).isoformat(),
                     verified_by_human=False,
                 )
@@ -208,10 +225,14 @@ def run_prelabeling(
                 verify_required.append(gen["generation_id"])
                 continue
 
-            labels = prelabel_one(adapter, item, gen)
+            labels, outcome = prelabel_one_with_stats(adapter, item, gen)
             if labels is None:
                 n_failed += 1
                 continue
+            if outcome == "initial_ok":
+                initial_ok += 1
+            elif outcome == "retry_ok":
+                retry_ok += 1
 
             annotation = Annotation(
                 codebook_version=CODEBOOK_VERSION,
@@ -246,6 +267,21 @@ def run_prelabeling(
     with open(plan_dir / "verify_required.jsonl", "w", encoding="utf-8") as f:
         for gid in verify_required:
             f.write(json.dumps({"generation_id": gid}, ensure_ascii=False) + "\n")
+
+    attempted = initial_ok + retry_ok + n_failed
+    ci_low, ci_high = wilson_ci(n_failed, attempted)
+    stats_payload = {
+        "run_id": run_id,
+        "prelabel_model": prelabel_model,
+        "attempted": attempted,
+        "initial_ok": initial_ok,
+        "retry_ok": retry_ok,
+        "failed": n_failed,
+        "parse_failure_rate": round(n_failed / attempted, 4) if attempted else 0.0,
+        "parse_failure_wilson_95ci": [ci_low, ci_high],
+        "adequate_sample_size_n200": attempted >= 200,
+    }
+    (plan_dir / "prelabel_stats.json").write_text(json.dumps(stats_payload, indent=2) + "\n", encoding="utf-8")
 
     adapter.unload()
     return n_labeled, n_failed

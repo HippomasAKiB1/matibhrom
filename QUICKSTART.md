@@ -94,6 +94,12 @@ The runner is crash-resilient:
 
 ## 6. Annotation & Pilot Gate
 
+### 6.0 Provision Annotator Tokens (S2)
+```bash
+python scripts/make_annotator_token.py --annotator-id human_bn_1 --role annotator
+python scripts/make_annotator_token.py --annotator-id lead_adj --role adjudicator
+```
+
 ### 6.1 Sample Generations for Annotation
 Sample primary and overlap evaluation sets under configured scope (A, B, or C):
 ```bash
@@ -115,9 +121,19 @@ matibhrom-compute-iaa --run-id run_dev_v1 --pilot
 ### 6.4 Human Annotation & Adjudication UI
 Launch the Streamlit annotation portal:
 ```bash
-streamlit run src/annotation/app.py -- --run-id run_dev_v1
+streamlit run src/annotation/app.py -- --run-id run_dev_v1 --items data/benchmark/items.jsonl --evidence data/benchmark/evidence.jsonl
 ```
 - **Annotators**: Blinded view (model, prompt condition, and domain masked).
+- **Adjudicators**: Access `Adjudication Queue` via sidebar role verification (`role: "adjudicator"`).
+
+---
+
+## 7. Automatic Rule Evaluation & Reproducible Paper Tables (`E7`)
+```bash
+python scripts/rule_based_eval.py --run-1 <RUN_1> --name-1 "Model 1"
+python scripts/build_results.py --run-set configs/run_manifest.yaml
+python scripts/verify_paper_numbers.py
+```
 - **Adjudicators**: Sign in with an adjudicator token to access the Adjudication Queue, view conflicting annotator ratings side-by-side, and unmask metadata.
 
 ---

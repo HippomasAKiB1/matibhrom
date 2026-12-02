@@ -30,6 +30,7 @@ from src.annotation.auth import (
     DEFAULT_MAX_LOGIN_ATTEMPTS,
     authenticate,
     authenticate_with_role,
+    registered_annotator_ids,
     require_adjudicator,
 )
 from src.annotation.store import AnnotationStore
@@ -110,6 +111,8 @@ def render_annotation_form(
     annotator_id: str,
     is_overlap: bool,
     codebook_version: str,
+    auth_enabled: bool = True,
+    tokens_path: str | Path = "configs/annotation_tokens.json",
 ) -> None:
     prelabel = get_prelabel(store, generation["generation_id"])
     existing = store.get_annotation_by_annotator(generation["generation_id"], annotator_id)
@@ -203,6 +206,10 @@ def render_annotation_form(
             pass
 
     if submitted:
+        if auth_enabled:
+            allowed_ids = registered_annotator_ids(tokens_path)
+            if annotator_id not in allowed_ids:
+                raise AuthError(f"Refusing to save human label: annotator_id {annotator_id!r} is not in token registry.")
         annotation = Annotation(
             codebook_version=codebook_version,
             generation_id=generation["generation_id"],
@@ -462,7 +469,17 @@ def main() -> None:
             st.sidebar.write(f"condition: {generation['condition']}")
             st.sidebar.write(f"domain: {item.get('domain')}")
 
-    render_annotation_form(store, generation, item, evidence_by_id, annotator_id, is_overlap, CODEBOOK_VERSION)
+    render_annotation_form(
+        store,
+        generation,
+        item,
+        evidence_by_id,
+        annotator_id,
+        is_overlap,
+        CODEBOOK_VERSION,
+        auth_enabled=ann_config.get("auth", {}).get("enabled", True),
+        tokens_path=args.tokens,
+    )
 
 
 if __name__ == "__main__":

@@ -776,6 +776,26 @@ Completed all engineering fixes in Stage 3 (`G1–G11`, `G13`, `G15`, `E1`, `E2`
 - Added `cluster_bootstrap_ci`, `clustered_paired_test`, and `adjust_p_values` (Holm-Bonferroni / BH) to [`src/eval/stats.py`](src/eval/stats.py) and wired them into [`scripts/export_tables.py`](scripts/export_tables.py).
 - Added [`scripts/analyze_register_dispersion.py`](scripts/analyze_register_dispersion.py) for direct `bn` vs `banglish` cosine dispersion measurement.
 
+---
+
+## Session 6: Forensic Remediation — Stage 4 (Benchmark Hygiene, Human-Handoff Tooling & Engineering Hygiene)
+
+Completed all automated engineering/benchmark tooling and human-handoff SOPs (`B1–B9`, `H1–H3`, `E7`, `T2–T6`, `T8`, `P6`):
+
+### 1. Benchmark Validation, Splitting & Provenance (`B1–B9`)
+- Extended [`src/schema.py`](src/schema.py) (`Item` review fields: `author`, `reviewer_id`, `review_date`, `review_status`; `Evidence` provenance fields: `citation`, `accessed_date`, `license`) and upgraded [`src/validate_data.py`](src/validate_data.py) with `--strict-benchmark` enforcement for General evidence stub detection (`B1`), URL provenance (`B2`), near-duplicates (`B3`), independent second-speaker review (`B4`), distractor duplication/contamination (`B8`), and ISO-8601 dates (`B9`).
+- Upgraded [`scripts/compile_benchmark.py`](scripts/compile_benchmark.py) to join `sourcesGeneral.csv` and `sourcesMedical.csv` into real URLs/citations (`B2`), normalize mixed date formats to ISO-8601 (`B9`), archive dropped/extra rows to `data/benchmark/reserve_items.jsonl` (`B7`), replace hard-coded dev slices with seeded stratified group splitting (`assign_stratified_group_splits`), and document `Dataset/legal_items_en.csv` in [`Dataset/README.md`](Dataset/README.md).
+- Created [`scripts/find_near_duplicates.py`](scripts/find_near_duplicates.py) (`B3`), [`scripts/export_human_review.py`](scripts/export_human_review.py), and [`scripts/import_human_review.py`](scripts/import_human_review.py).
+
+### 2. Human-Required Tooling & Annotation UI (`H1–H3`, `S2`)
+- Generated team worksheets (`human_handoff/near_duplicate_review.csv` with 9 candidate pairs, `human_handoff/general_evidence_todo.csv` with 259 rows, `human_handoff/banglish_and_gold_review_todo.csv` with 600 rows) alongside [`human_handoff/HUMAN_WORK_GUIDE.md`](human_handoff/HUMAN_WORK_GUIDE.md), [`human_handoff/CODEBOOK_AND_TRAINING.md`](human_handoff/CODEBOOK_AND_TRAINING.md), and [`human_handoff/PILOT_PROTOCOL.md`](human_handoff/PILOT_PROTOCOL.md).
+- Fixed literal error labels in [`src/annotation/prelabel.py`](src/annotation/prelabel.py) and added `prelabel_stats.json` tracking `initial_ok`, `retry_ok`, `failed`, Wilson 95% CI, and `adequate_sample_size_n200` (`H3`).
+- Added token-registry write guard to [`src/annotation/app.py`](src/annotation/app.py) and Streamlit `AppTest` UI & role-access tests in [`tests/test_app_ui.py`](tests/test_app_ui.py) (`H2`).
+
+### 3. Reproducible Results, Repo Hygiene & Docs (`E7`, `T3`, `T5`, `T6`, `T8`, `P6`)
+- Added [`configs/run_manifest.yaml`](configs/run_manifest.yaml), [`scripts/build_results.py`](scripts/build_results.py), and [`scripts/verify_paper_numbers.py`](scripts/verify_paper_numbers.py) generating `paper/generated/{metrics_macros.tex,table1_generated.tex,table2_generated.tex,results_manifest.json}`.
+- Untracked `paper/matibhrom_manuscript.zip` from git, quarantined scratch runs into `outputs/_legacy_unvalidated/`, reconciled [`pyproject.toml`](pyproject.toml) / [`requirements-cpu.txt`](requirements-cpu.txt), and created [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) & [`DATA_DATASHEET.md`](DATA_DATASHEET.md).
+
 
 
 

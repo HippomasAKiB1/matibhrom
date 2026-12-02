@@ -1,0 +1,14 @@
+# Authoritative run-set manifest (T8, E7)
+# Replace legacy run IDs once Stage 4/5 reruns complete on remediated benchmark.
+run_set_name: baseline_legacy_v1
+status: pre_remediation_placeholder
+items_path: data/benchmark/items.jsonl
+runs:
+  - display_name: "Qwen3 1.7B"
+    model_id: "ollama/qwen3:1.7b"
+    run_id: "test_qwen1.7b_v1"
+    annotation_source: "outputs/_legacy_unvalidated/test_qwen1.7b_v1/annotations_gold.migrated_rule.jsonl"
+  - display_name: "Gemma 3 4B"
+    model_id: "ollama/gemma3:4b"
+    run_id: "test_gemma4b_stratified30_v1"
+    annotation_source: "outputs/_legacy_unvalidated/test_gemma4b_stratified30_v1/annotations_gold.migrated_rule.jsonl"

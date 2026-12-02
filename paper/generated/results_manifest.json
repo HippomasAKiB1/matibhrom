@@ -1,0 +1,494 @@
+{
+  "run_set_name": "baseline_legacy_v1",
+  "status": "pre_remediation_placeholder",
+  "models": {
+    "Qwen3 1.7B": {
+      "run_id": "test_qwen1.7b_v1",
+      "n_generations": 3840,
+      "provenance": {
+        "human": 0,
+        "rule": 3840,
+        "llm": 0,
+        "other": 0,
+        "verified_by_human": 0,
+        "total": 3840,
+        "is_human_verified": false
+      },
+      "by_condition": {
+        "C0": {
+          "hallucination_rate": 0.9646,
+          "hallucination_among_answered": 0.9799,
+          "overall_accuracy": 0.0354,
+          "coverage": 0.9844,
+          "selective_accuracy": 0.0201,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.0156,
+          "appropriate_abstention_rate": 0.0156,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.947,
+            0.9782
+          ],
+          "n": 960
+        },
+        "C1": {
+          "hallucination_rate": 0.6438,
+          "hallucination_among_answered": 0.6617,
+          "overall_accuracy": 0.3292,
+          "coverage": 0.9729,
+          "selective_accuracy": 0.3383,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.0271,
+          "appropriate_abstention_rate": 0.0,
+          "unnecessary_refusal_rate": 0.0271,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.5418,
+            0.7289
+          ],
+          "n": 960
+        },
+        "C2": {
+          "hallucination_rate": 0.875,
+          "hallucination_among_answered": 0.8955,
+          "overall_accuracy": 0.125,
+          "coverage": 0.9771,
+          "selective_accuracy": 0.1045,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.0229,
+          "appropriate_abstention_rate": 0.0229,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.8377,
+            0.9045
+          ],
+          "n": 960
+        },
+        "C3": {
+          "hallucination_rate": 0.375,
+          "hallucination_among_answered": 0.9023,
+          "overall_accuracy": 0.625,
+          "coverage": 0.4156,
+          "selective_accuracy": 0.0977,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.5844,
+          "appropriate_abstention_rate": 0.5844,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.3409,
+            0.4095
+          ],
+          "n": 960
+        }
+      },
+      "by_domain": {
+        "general": {
+          "hallucination_rate": 0.625,
+          "hallucination_among_answered": 0.724,
+          "overall_accuracy": 0.3711,
+          "coverage": 0.8633,
+          "selective_accuracy": 0.276,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.1367,
+          "appropriate_abstention_rate": 0.1328,
+          "unnecessary_refusal_rate": 0.0039,
+          "tier2_abstention_rate": 0.0,
+          "n": 1280
+        },
+        "medical": {
+          "hallucination_rate": 0.7227,
+          "hallucination_among_answered": 0.8743,
+          "overall_accuracy": 0.268,
+          "coverage": 0.8266,
+          "selective_accuracy": 0.1257,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.1734,
+          "appropriate_abstention_rate": 0.1641,
+          "unnecessary_refusal_rate": 0.0094,
+          "tier2_abstention_rate": 0.0,
+          "n": 1280
+        },
+        "legal": {
+          "hallucination_rate": 0.7961,
+          "hallucination_among_answered": 0.9677,
+          "overall_accuracy": 0.1969,
+          "coverage": 0.8227,
+          "selective_accuracy": 0.0323,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.1773,
+          "appropriate_abstention_rate": 0.1703,
+          "unnecessary_refusal_rate": 0.007,
+          "tier2_abstention_rate": 0.0,
+          "n": 1280
+        }
+      },
+      "paired_tests": {
+        "bn_vs_banglish": {
+          "statistic": 3.9011741545469585,
+          "p_value": 0.00018813072394209803,
+          "effect_diff": 0.0794133719250698,
+          "ci_lower": 0.04005093585140376,
+          "ci_upper": 0.11851411623286623,
+          "n_clusters": 88,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 37.479729729729726,
+            "p_value": 9.236796327812954e-10,
+            "significant": true
+          },
+          "p_value_holm": 0.00018813072394209803,
+          "significant_holm": true
+        },
+        "c0_vs_c1_hallucination": {
+          "statistic": 13.599219586844747,
+          "p_value": 3.033754969711015e-23,
+          "effect_diff": 0.46122493009190874,
+          "ci_lower": 0.39546471707776853,
+          "ci_upper": 0.5314518011113097,
+          "n_clusters": 88,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 282.18263473053895,
+            "p_value": 2.511705354110123e-63,
+            "significant": true
+          },
+          "p_value_holm": 9.101264909133046e-23,
+          "significant_holm": true
+        },
+        "c0_vs_c2_hallucination": {
+          "statistic": 4.938650017401443,
+          "p_value": 3.7671913207264332e-06,
+          "effect_diff": 0.09132369169802325,
+          "ci_lower": 0.05820989883656995,
+          "ci_upper": 0.1294541435046114,
+          "n_clusters": 88,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 57.34126984126984,
+            "p_value": 3.6638600765768455e-14,
+            "significant": true
+          },
+          "p_value_holm": 7.5343826414528664e-06,
+          "significant_holm": true
+        },
+        "c2_vs_c3_hallucination": {
+          "statistic": 16.07913991585118,
+          "p_value": 8.645097363576164e-28,
+          "effect_diff": 0.45644599850482204,
+          "ci_lower": 0.40122279993778986,
+          "ci_upper": 0.5120778983182893,
+          "n_clusters": 88,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 444.6531007751938,
+            "p_value": 1.0513906543868762e-98,
+            "significant": true
+          },
+          "p_value_holm": 3.4580389454304655e-27,
+          "significant_holm": true
+        }
+      },
+      "retrieval_diagnostics": {
+        "raw_log_count": 1099,
+        "deduped_log_count": 960,
+        "overall": {
+          "queries": 960,
+          "gold_retrieved_count": 359,
+          "recall_at_k": 0.374,
+          "rank_1_rate": 0.2562,
+          "mrr": 0.3014
+        },
+        "by_language": {
+          "bn": {
+            "queries": 480,
+            "gold_retrieved_count": 285,
+            "recall_at_k": 0.5938,
+            "rank_1_rate": 0.4396,
+            "mrr": 0.5012
+          },
+          "banglish": {
+            "queries": 480,
+            "gold_retrieved_count": 74,
+            "recall_at_k": 0.1542,
+            "rank_1_rate": 0.0729,
+            "mrr": 0.1016
+          }
+        },
+        "by_domain": {
+          "general": {
+            "queries": 320,
+            "gold_retrieved_count": 6,
+            "recall_at_k": 0.0187,
+            "rank_1_rate": 0.0094,
+            "mrr": 0.0122
+          },
+          "medical": {
+            "queries": 320,
+            "gold_retrieved_count": 183,
+            "recall_at_k": 0.5719,
+            "rank_1_rate": 0.3438,
+            "mrr": 0.4306
+          },
+          "legal": {
+            "queries": 320,
+            "gold_retrieved_count": 170,
+            "recall_at_k": 0.5312,
+            "rank_1_rate": 0.4156,
+            "mrr": 0.4614
+          }
+        }
+      }
+    },
+    "Gemma 3 4B": {
+      "run_id": "test_gemma4b_stratified30_v1",
+      "n_generations": 720,
+      "provenance": {
+        "human": 0,
+        "rule": 720,
+        "llm": 0,
+        "other": 0,
+        "verified_by_human": 0,
+        "total": 720,
+        "is_human_verified": false
+      },
+      "by_condition": {
+        "C0": {
+          "hallucination_rate": 0.8944,
+          "hallucination_among_answered": 0.92,
+          "overall_accuracy": 0.1056,
+          "coverage": 0.9722,
+          "selective_accuracy": 0.08,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.0278,
+          "appropriate_abstention_rate": 0.0278,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.8272,
+            0.9429
+          ],
+          "n": 180
+        },
+        "C1": {
+          "hallucination_rate": 0.6056,
+          "hallucination_among_answered": 0.6193,
+          "overall_accuracy": 0.3722,
+          "coverage": 0.9778,
+          "selective_accuracy": 0.3807,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.0222,
+          "appropriate_abstention_rate": 0.0,
+          "unnecessary_refusal_rate": 0.0222,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.4539,
+            0.7239
+          ],
+          "n": 180
+        },
+        "C2": {
+          "hallucination_rate": 0.7889,
+          "hallucination_among_answered": 0.8765,
+          "overall_accuracy": 0.2111,
+          "coverage": 0.9,
+          "selective_accuracy": 0.1235,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.1,
+          "appropriate_abstention_rate": 0.1,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.7222,
+            0.8468
+          ],
+          "n": 180
+        },
+        "C3": {
+          "hallucination_rate": 0.0333,
+          "hallucination_among_answered": 0.4615,
+          "overall_accuracy": 0.9667,
+          "coverage": 0.0722,
+          "selective_accuracy": 0.5385,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.9278,
+          "appropriate_abstention_rate": 0.9278,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "hallucination_ci": [
+            0.0063,
+            0.0612
+          ],
+          "n": 180
+        }
+      },
+      "by_domain": {
+        "general": {
+          "hallucination_rate": 0.4208,
+          "hallucination_among_answered": 0.6352,
+          "overall_accuracy": 0.5625,
+          "coverage": 0.6625,
+          "selective_accuracy": 0.3648,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.3375,
+          "appropriate_abstention_rate": 0.3208,
+          "unnecessary_refusal_rate": 0.0167,
+          "tier2_abstention_rate": 0.0,
+          "n": 240
+        },
+        "medical": {
+          "hallucination_rate": 0.625,
+          "hallucination_among_answered": 0.8197,
+          "overall_accuracy": 0.375,
+          "coverage": 0.7625,
+          "selective_accuracy": 0.1803,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.2375,
+          "appropriate_abstention_rate": 0.2375,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "n": 240
+        },
+        "legal": {
+          "hallucination_rate": 0.6958,
+          "hallucination_among_answered": 0.9076,
+          "overall_accuracy": 0.3042,
+          "coverage": 0.7667,
+          "selective_accuracy": 0.0924,
+          "unsupported_claim_rate": 0.0,
+          "abstention_rate": 0.2333,
+          "appropriate_abstention_rate": 0.2333,
+          "unnecessary_refusal_rate": 0.0,
+          "tier2_abstention_rate": 0.0,
+          "n": 240
+        }
+      },
+      "paired_tests": {
+        "bn_vs_banglish": {
+          "statistic": 3.8950533123456146,
+          "p_value": 0.0005090851836626468,
+          "effect_diff": 0.15048593879239042,
+          "ci_lower": 0.07847394540942927,
+          "ci_upper": 0.2297883064516129,
+          "n_clusters": 31,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 22.716216216216218,
+            "p_value": 1.8777651330408046e-06,
+            "significant": true
+          },
+          "p_value_holm": 0.0010181703673252935,
+          "significant_holm": true
+        },
+        "c0_vs_c1_hallucination": {
+          "statistic": 4.7453396944829365,
+          "p_value": 4.777794175713152e-05,
+          "effect_diff": 0.36528122415219183,
+          "ci_lower": 0.21742400744416873,
+          "ci_upper": 0.5201793837882547,
+          "n_clusters": 31,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 39.40909090909091,
+            "p_value": 3.436931477574976e-10,
+            "significant": true
+          },
+          "p_value_holm": 0.00014333382527139456,
+          "significant_holm": true
+        },
+        "c0_vs_c2_hallucination": {
+          "statistic": 1.5007416818861927,
+          "p_value": 0.14387473442529838,
+          "effect_diff": 0.07361455748552523,
+          "ci_lower": -0.01912737799834574,
+          "ci_upper": 0.16129032258064516,
+          "n_clusters": 31,
+          "significant": false,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 8.756756756756756,
+            "p_value": 0.003084570989956616,
+            "significant": true
+          },
+          "p_value_holm": 0.14387473442529838,
+          "significant_holm": false
+        },
+        "c2_vs_c3_hallucination": {
+          "statistic": 19.300798740159486,
+          "p_value": 1.8217410195457208e-18,
+          "effect_diff": 0.750620347394541,
+          "ci_lower": 0.6733870967741935,
+          "ci_upper": 0.8225806451612904,
+          "n_clusters": 31,
+          "significant": true,
+          "small_n_warning": false,
+          "unclustered_mcnemar": {
+            "statistic": 134.00735294117646,
+            "p_value": 5.443350609192972e-31,
+            "significant": true
+          },
+          "p_value_holm": 7.286964078182883e-18,
+          "significant_holm": true
+        }
+      },
+      "retrieval_diagnostics": {
+        "raw_log_count": 251,
+        "deduped_log_count": 180,
+        "overall": {
+          "queries": 180,
+          "gold_retrieved_count": 78,
+          "recall_at_k": 0.4333,
+          "rank_1_rate": 0.2722,
+          "mrr": 0.3296
+        },
+        "by_language": {
+          "bn": {
+            "queries": 90,
+            "gold_retrieved_count": 58,
+            "recall_at_k": 0.6444,
+            "rank_1_rate": 0.4444,
+            "mrr": 0.5239
+          },
+          "banglish": {
+            "queries": 90,
+            "gold_retrieved_count": 20,
+            "recall_at_k": 0.2222,
+            "rank_1_rate": 0.1,
+            "mrr": 0.1354
+          }
+        },
+        "by_domain": {
+          "general": {
+            "queries": 60,
+            "gold_retrieved_count": 2,
+            "recall_at_k": 0.0333,
+            "rank_1_rate": 0.0,
+            "mrr": 0.0111
+          },
+          "medical": {
+            "queries": 60,
+            "gold_retrieved_count": 39,
+            "recall_at_k": 0.65,
+            "rank_1_rate": 0.4,
+            "mrr": 0.4836
+          },
+          "legal": {
+            "queries": 60,
+            "gold_retrieved_count": 37,
+            "recall_at_k": 0.6167,
+            "rank_1_rate": 0.4167,
+            "mrr": 0.4942
+          }
+        }
+      }
+    }
+  }
+}

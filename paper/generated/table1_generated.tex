@@ -1,0 +1,24 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Model} & \textbf{Condition} & \textbf{Hallucination [95\% CI] $\downarrow$} & \textbf{Coverage $\uparrow$} & \textbf{Sel. Acc. $\uparrow$} & \textbf{Abstention $\uparrow$} \\
+\midrule
+\multirow{4}{*}{Qwen3 1.7B}
+& C0 & 96.5\% [0.95, 0.98] & 98.4\% & 2.0\% & 1.6\% \\
+& C1 & 64.4\% [0.54, 0.73] & 97.3\% & 33.8\% & 2.7\% \\
+& C2 & 87.5\% [0.84, 0.90] & 97.7\% & 10.4\% & 2.3\% \\
+& C3 & 37.5\% [0.34, 0.41] & 41.6\% & 9.8\% & 58.4\% \\
+\midrule
+\multirow{4}{*}{Gemma 3 4B}
+& C0 & 89.4\% [0.83, 0.94] & 97.2\% & 8.0\% & 2.8\% \\
+& C1 & 60.6\% [0.45, 0.72] & 97.8\% & 38.1\% & 2.2\% \\
+& C2 & 78.9\% [0.72, 0.85] & 90.0\% & 12.3\% & 10.0\% \\
+& C3 & 3.3\% [0.01, 0.06] & 7.2\% & 53.8\% & 92.8\% \\
+\bottomrule
+\end{tabular}
+\caption{Auto-Generated Grounding Comparison Across Conditions.}
+\label{tab:generated_scaling_comparison}
+\end{table*}

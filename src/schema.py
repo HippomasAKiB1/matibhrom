@@ -39,6 +39,10 @@ class Item(BaseModel):
     group_key: str | None = None
     gold_aliases: list[str] = []
     gold_facts: list[str] = []
+    author: str = ""
+    reviewer_id: str = ""
+    review_date: str = ""
+    review_status: Literal["unreviewed", "approved", "needs_revision"] = "unreviewed"
 
 
 class Evidence(BaseModel):
@@ -50,6 +54,9 @@ class Evidence(BaseModel):
     source_url_or_id: str
     source_date: str          # ISO 8601
     domain: Literal["general", "medical", "legal"]
+    citation: str = ""
+    accessed_date: str = ""
+    license: str = "unknown"
 
 
 class CorpusPassage(BaseModel):

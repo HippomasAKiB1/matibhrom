@@ -7,8 +7,10 @@ import time
 from pathlib import Path
 import requests
 
-TARGET_DIR = Path(r"C:\Users\AKiB\.cache\huggingface\hub\models--BAAI--bge-m3\snapshots\5617a9f61b028005a4858fdac845db406aefb181")
-BLOBS_DIR = Path(r"C:\Users\AKiB\.cache\huggingface\hub\models--BAAI--bge-m3\blobs")
+HF_HUB_CACHE = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+MODEL_CACHE_DIR = HF_HUB_CACHE / "models--BAAI--bge-m3"
+TARGET_DIR = MODEL_CACHE_DIR / "snapshots" / "5617a9f61b028005a4858fdac845db406aefb181"
+BLOBS_DIR = MODEL_CACHE_DIR / "blobs"
 URL = "https://huggingface.co/BAAI/bge-m3/resolve/main/pytorch_model.bin"
 TOTAL_SIZE = 2271145830
 

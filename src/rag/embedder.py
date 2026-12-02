@@ -4,22 +4,22 @@ Embedder for Matibhrom RAG using BAAI/bge-m3.
 
 import gc
 import hashlib
+import logging
 import os
 import numpy as np
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 # Safeguard CPU and memory on developer workstations:
 # Restrict PyTorch CPU thread pool so indexing never freezes the OS
 try:
     import torch
-    if not torch.cuda.is_available():
-        max_threads = int(os.environ.get("TORCH_NUM_THREADS", "2"))
-        torch.set_num_threads(max_threads)
     max_threads = int(os.environ.get("TORCH_NUM_THREADS", "2"))
     torch.set_num_threads(max_threads)
-except Exception:
-    pass
+except Exception as exc:
+    logger.debug(f"Skipping torch.set_num_threads: {exc}")
 
 
 class Embedder:
@@ -36,15 +36,14 @@ class Embedder:
         if self._model is None:
             try:
                 from sentence_transformers import SentenceTransformer
-                self._model = SentenceTransformer(self.model_name)
-            except Exception:
-                import torch
+                self._model = SentenceTransformer(self.model_name, device=self.device)
+            except Exception as exc:
+                logger.warning(f"SentenceTransformer load failed ({exc}); falling back to HuggingFace AutoModel.")
                 from transformers import AutoTokenizer, AutoModel
                 self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, use_fast=False)
                 self._hf_model = AutoModel.from_pretrained(self.model_name)
                 self._hf_model.eval()
                 self._model = "hf_fallback"
-            self._model = SentenceTransformer(self.model_name, device=self.device)
         return self._model
 
     def encode(self, texts: list[str], normalize: bool = True) -> np.ndarray:

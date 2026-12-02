@@ -185,8 +185,8 @@ class Index:
             try:
                 self._vectors = self._index.reconstruct_n(0, self._index.ntotal)
                 np.save(str(emb_path), self._vectors)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(f"Could not reconstruct NumPy vectors from FAISS index: {exc}")
             logger.info(f"Loaded FAISS index from {index_dir} (dim={self.embedding_dim})")
 
     def get_retrieved_passages(

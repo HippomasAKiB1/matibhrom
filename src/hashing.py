@@ -53,10 +53,20 @@ def hash_cache_key(
     temperature: float,
     max_tokens: int,
     seed: int | None,
+    num_ctx: int | None = None,
+    template_hash: str = "",
+    config_hash: str = "",
 ) -> str:
-    """Stable cache key function across processes and machines."""
+    """Stable cache key bound to prompt, model digest, sampling params, num_ctx, and config/template hashes."""
     payload = "|".join([
-        prompt, model_id, model_version,
-        str(temperature), str(max_tokens), str(seed),
+        prompt,
+        model_id,
+        model_version,
+        str(temperature),
+        str(max_tokens),
+        str(seed),
+        str(num_ctx),
+        template_hash,
+        config_hash,
     ])
     return _sha256_hex(payload.encode("utf-8"))

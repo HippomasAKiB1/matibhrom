@@ -74,8 +74,8 @@ class Retriever:
             # Warm up tokenizer on clean heap before any FAISS/OpenMP modules load:
             try:
                 self._embedder.encode_single("warmup")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(f"Embedder warmup skipped: {exc}")
         return self._embedder
 
     def _load_index(self):
@@ -251,7 +251,8 @@ class Retriever:
                         f"Context tokens ({len(tokens)}) exceed max_tokens ({max_tokens}); truncating."
                     )
                     context = tokenizer.decode(tokens[:max_tokens])
-            except Exception:
+            except Exception as exc:
+                logger.warning(f"Tokenizer context truncation failed ({exc}); falling back to word truncation.")
                 words = context.split()
                 if len(words) > max_tokens:
                     logger.warning(

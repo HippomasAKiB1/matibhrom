@@ -11,7 +11,6 @@ dist/
 build/
 *.egg-info/
 outputs/
-locks/
 configs/annotation_tokens.json
 .vscode/
 .DS_Store

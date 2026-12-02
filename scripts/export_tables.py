@@ -23,9 +23,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.eval.metrics import (
     compute_metrics_by_group,
+    deduplicate_retrieval_logs,
     generate_metrics_csv,
     generate_summary_markdown,
     summarize_labeler_provenance,
+)
+from src.eval.stats import (
+    adjust_p_values,
+    bootstrap_confidence_interval,
+    cluster_bootstrap_ci,
+    clustered_paired_test,
+    mcnemar_test,
 )
 from src.eval.report import generate_tokenization_report
 from src.validate_data import load_jsonl
@@ -81,99 +89,104 @@ def join_generations_and_annotations(
 
 
 import json
-from src.eval.stats import bootstrap_confidence_interval, mcnemar_test
 
 
 def compute_bootstrap_cis(joined_records: list[dict], group_by: str) -> dict[str, dict[str, dict[str, float]]]:
-    """Compute 95% bootstrap confidence intervals for hallucination rate and selective accuracy."""
+    """Compute cluster-aware 95% bootstrap CIs (resampling by group_key/item_id) (E4)."""
     groups = defaultdict(list)
     for r in joined_records:
         groups[r.get(group_by, "unknown")].append(r)
 
     ci_results = {}
     for g, rows in groups.items():
-        hallucination_vals = [
-            1.0 if r.get("hallucination") == "yes" else 0.0
-            for r in rows if r.get("hallucination") is not None
-        ]
-        correctness_vals = [
-            1.0 if r.get("correctness") == "correct" else 0.0
-            for r in rows if r.get("correctness") is not None
-        ]
+        has_ids = any(r.get("group_key") or r.get("item_id") for r in rows)
+        if has_ids:
+            hal_ci = cluster_bootstrap_ci(rows, "hallucination", positive_val="yes")
+            corr_ci = cluster_bootstrap_ci(rows, "correctness", positive_val="correct")
+        else:
+            hallucination_vals = [1.0 if r.get("hallucination") == "yes" else 0.0 for r in rows if r.get("hallucination") is not None]
+            correctness_vals = [1.0 if r.get("correctness") == "correct" else 0.0 for r in rows if r.get("correctness") is not None]
+            hal_ci = bootstrap_confidence_interval(hallucination_vals) if hallucination_vals else {"mean": 0.0, "lower": 0.0, "upper": 0.0}
+            corr_ci = bootstrap_confidence_interval(correctness_vals) if correctness_vals else {"mean": 0.0, "lower": 0.0, "upper": 0.0}
         ci_results[g] = {
-            "hallucination": (
-                bootstrap_confidence_interval(hallucination_vals)
-                if hallucination_vals
-                else {"mean": 0.0, "lower": 0.0, "upper": 0.0}
-            ),
-            "correctness": (
-                bootstrap_confidence_interval(correctness_vals)
-                if correctness_vals
-                else {"mean": 0.0, "lower": 0.0, "upper": 0.0}
-            ),
+            "hallucination": hal_ci,
+            "correctness": corr_ci,
         }
     return ci_results
 
 
 def compute_paired_comparisons(joined_records: list[dict]) -> dict[str, Any]:
-    """Pairwise McNemar tests for register and evidence conditions."""
+    """Cluster-aware paired comparisons with Holm-Bonferroni multiplicity correction (E4)."""
     by_item_model_cond = defaultdict(dict)
     for r in joined_records:
         key = (r.get("item_id"), r.get("model_id"), r.get("condition"))
         by_item_model_cond[key][r.get("language")] = r
 
-    # 1. Standard Bangla vs Banglish on correctness
+    lang_pairs: list[tuple[str, float, float]] = []
     both_correct, bn_only, bg_only = 0, 0, 0
     for key, langs in by_item_model_cond.items():
         if "bn" in langs and "banglish" in langs:
+            cid = str(langs["bn"].get("group_key") or langs["bn"].get("item_id") or key[0])
             bn_corr = langs["bn"].get("correctness") == "correct"
             bg_corr = langs["banglish"].get("correctness") == "correct"
+            lang_pairs.append((cid, 1.0 if bn_corr else 0.0, 1.0 if bg_corr else 0.0))
             if bn_corr and bg_corr:
                 both_correct += 1
             elif bn_corr and not bg_corr:
                 bn_only += 1
             elif not bn_corr and bg_corr:
                 bg_only += 1
-    mcnemar_lang = mcnemar_test(both_correct, bn_only, bg_only)
+    clust_lang = clustered_paired_test(lang_pairs)
+    raw_lang = mcnemar_test(both_correct, bn_only, bg_only)
 
-    # 2. C0 vs C1 and C0 vs C2 on hallucination
     by_item_model_lang = defaultdict(dict)
     for r in joined_records:
         key = (r.get("item_id"), r.get("model_id"), r.get("language"))
         by_item_model_lang[key][r.get("condition")] = r
 
-    def _paired_cond(c_a, c_b):
+    def _paired_cond(c_a: str, c_b: str) -> dict[str, Any]:
+        cond_pairs: list[tuple[str, float, float]] = []
         both_c, a_only, b_only = 0, 0, 0
         for key, conds in by_item_model_lang.items():
             if c_a in conds and c_b in conds:
-                a_no_hal = conds[c_a].get("hallucination") == "no"
-                b_no_hal = conds[c_b].get("hallucination") == "no"
+                cid = str(conds[c_a].get("group_key") or conds[c_a].get("item_id") or key[0])
+                a_hal = 1.0 if conds[c_a].get("hallucination") == "yes" else 0.0
+                b_hal = 1.0 if conds[c_b].get("hallucination") == "yes" else 0.0
+                cond_pairs.append((cid, a_hal, b_hal))
+                a_no_hal = a_hal == 0.0
+                b_no_hal = b_hal == 0.0
                 if a_no_hal and b_no_hal:
                     both_c += 1
                 elif a_no_hal and not b_no_hal:
                     a_only += 1
                 elif not a_no_hal and b_no_hal:
                     b_only += 1
-        return mcnemar_test(both_c, a_only, b_only)
+        res = clustered_paired_test(cond_pairs)
+        res["unclustered_mcnemar"] = mcnemar_test(both_c, a_only, b_only)
+        return res
 
-    mcnemar_c0_c1 = _paired_cond("C0", "C1")
-    mcnemar_c0_c2 = _paired_cond("C0", "C2")
-    mcnemar_c2_c3 = _paired_cond("C2", "C3")
-
-    return {
-        "bn_vs_banglish": mcnemar_lang,
-        "c0_vs_c1_hallucination": mcnemar_c0_c1,
-        "c0_vs_c2_hallucination": mcnemar_c0_c2,
-        "c2_vs_c3_hallucination": mcnemar_c2_c3,
+    clust_lang["unclustered_mcnemar"] = raw_lang
+    results = {
+        "bn_vs_banglish": clust_lang,
+        "c0_vs_c1_hallucination": _paired_cond("C0", "C1"),
+        "c0_vs_c2_hallucination": _paired_cond("C0", "C2"),
+        "c2_vs_c3_hallucination": _paired_cond("C2", "C3"),
     }
+    keys = list(results.keys())
+    adj_ps = adjust_p_values([results[k]["p_value"] for k in keys], method="holm")
+    for k, adj_p in zip(keys, adj_ps):
+        results[k]["p_value_holm"] = adj_p
+        results[k]["significant_holm"] = bool(adj_p < 0.05)
+    return results
 
 
 def compute_retrieval_diagnostics(retrieval_logs: list[dict], item_domain: dict[str, str]) -> dict[str, Any]:
-    """Break down Recall@k and gold retrieval by language and domain."""
+    """Break down Recall@k, MRR, and gold retrieval by language and domain on deduplicated logs (G8, E5)."""
+    deduped = deduplicate_retrieval_logs(retrieval_logs)
     by_lang = defaultdict(list)
     by_domain = defaultdict(list)
 
-    for log in retrieval_logs:
+    for log in deduped:
         lang = log.get("language", "unknown")
         dom = item_domain.get(log.get("item_id"), "unknown")
         by_lang[lang].append(log)
@@ -181,23 +194,34 @@ def compute_retrieval_diagnostics(retrieval_logs: list[dict], item_domain: dict[
 
     def _summarize_logs(logs):
         if not logs:
-            return {"queries": 0, "recall_at_k": 0.0, "gold_retrieved_count": 0, "rank_1_rate": 0.0}
+            return {"queries": 0, "recall_at_k": 0.0, "gold_retrieved_count": 0, "rank_1_rate": 0.0, "mrr": 0.0}
         n = len(logs)
         retrieved_cnt = sum(1 for l in logs if l.get("gold_retrieved"))
         rank_1_cnt = 0
+        rr_sum = 0.0
         for l in logs:
             items = l.get("retrieved", [])
-            if items and items[0].get("evidence_id") == l.get("gold_evidence_id"):
+            gold_ev = l.get("gold_evidence_id")
+            if items and (items[0].get("evidence_id") or str(items[0].get("passage_id", "")).split("::chunk_")[0]) == gold_ev:
                 rank_1_cnt += 1
+            for idx, p in enumerate(items, 1):
+                ev = p.get("evidence_id") or str(p.get("passage_id", "")).split("::chunk_")[0]
+                rank = int(p.get("rank") or idx)
+                if ev == gold_ev and rank > 0:
+                    rr_sum += 1.0 / rank
+                    break
         return {
             "queries": n,
             "gold_retrieved_count": retrieved_cnt,
             "recall_at_k": round(retrieved_cnt / n, 4),
             "rank_1_rate": round(rank_1_cnt / n, 4),
+            "mrr": round(rr_sum / n, 4),
         }
 
     return {
-        "overall": _summarize_logs(retrieval_logs),
+        "raw_log_count": len(retrieval_logs),
+        "deduped_log_count": len(deduped),
+        "overall": _summarize_logs(deduped),
         "by_language": {lang: _summarize_logs(logs) for lang, logs in by_lang.items()},
         "by_domain": {dom: _summarize_logs(logs) for dom, logs in by_domain.items()},
     }

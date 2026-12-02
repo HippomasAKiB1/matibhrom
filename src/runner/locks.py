@@ -3,10 +3,13 @@ Atomic lock file helpers for Matibhrom runner.
 """
 
 import json
+import logging
 import os
 import time
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 class LockError(RuntimeError):
@@ -48,7 +51,8 @@ def is_lock_stale(lock_path: str | Path, stale_timeout: float = 300.0) -> bool:
         if timestamp and (time.time() - timestamp > stale_timeout):
             return True
         return False
-    except Exception:
+    except Exception as exc:
+        logger.warning(f"Failed to parse lock file {path}: {exc}")
         try:
             return (time.time() - path.stat().st_mtime) > 30.0
         except OSError:
@@ -66,8 +70,8 @@ def clean_stale_locks(locks_dir: str | Path, stale_timeout: float = 300.0) -> in
             try:
                 lock_file.unlink()
                 removed += 1
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.warning(f"Could not unlink stale lock {lock_file}: {exc}")
     return removed
 
 
@@ -99,8 +103,8 @@ def create_lock_atomic(lock_path: str | Path, stale_timeout: float = 300.0) -> i
         if is_lock_stale(lock_path, stale_timeout=stale_timeout):
             try:
                 lock_path.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.warning(f"Could not unlink stale lock {lock_file}: {exc}")
             try:
                 fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
                 payload = json.dumps({"pid": os.getpid(), "timestamp": time.time()}).encode("utf-8")
@@ -153,12 +157,10 @@ def wait_for_lock(
 
 
 def write_lock_atomic(lock_path: str | Path, content: str) -> None:
-    """
-    Write content to a lock file atomically.
-
-    Uses O_EXCL to ensure only one process can create the lock.
-    """
-    fd = create_lock_atomic(lock_path)
+    """Write content to a JSON/metadata lock file atomically using O_EXCL."""
+    lock_path = Path(lock_path)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     try:
         os.write(fd, content.encode("utf-8"))
     finally:

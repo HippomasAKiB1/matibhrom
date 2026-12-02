@@ -37,6 +37,8 @@ class Item(BaseModel):
     risk_tag: Literal["normal", "high-stakes"]
     split: Literal["dev", "test"]
     group_key: str | None = None
+    gold_aliases: list[str] = []
+    gold_facts: list[str] = []
 
 
 class Evidence(BaseModel):
@@ -86,6 +88,14 @@ class Generation(BaseModel):
     latency_ms: int | None = None
     cost_usd: float | None = None
     truncated_input: bool = False
+    output_truncated: bool = False
+    num_ctx: int | None = None
+    done_reason: str | None = None
+    reasoning: str = ""
+    reasoning_only: bool = False
+    language_drift: bool = False
+    config_hash: str = ""
+    attempts: int = 1
     error: str | None = None
 
 

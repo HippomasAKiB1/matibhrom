@@ -750,6 +750,32 @@ Following an external audit documented in `REMEDIATION_ROADMAP.md`, executed Sta
   - Renamed `revision_audit/` to `internal_ai_notes/`, prepended AI-working-notes banners, struck unsupported `APPROVED` / $\kappa=0.812$ statements, updated `paper/` sections (`00`, `01`, `03`, `04`, `05`, `07`, `08`, `09`, `tables/`) to remove circular $\kappa_{\text{determ}}=1.000$ and unsupported human-ground-truth claims, corrected `Qwen 2.5 1.7B` -> `Qwen3 1.7B`, and expanded Limitations.
 - **Remaining open (Phases 3–5 in `REMEDIATION_ROADMAP.md`):** Generation pipeline fixes (G1–G15: `num_ctx`, disabling Qwen think mode, deterministic retries), evaluator normalization/abstention-refusal split (E1–E8), benchmark data fixes including **HUMAN-REQUIRED** General evidence & second Banglish review (B1–B9), and **HUMAN-REQUIRED** double-annotated pilot/main study (H1).
 
+---
+
+## Session 5: Forensic Remediation — Stage 3 (Generation Pipeline & Evaluator Hardening)
+
+Completed all engineering fixes in Stage 3 (`G1–G11`, `G13`, `G15`, `E1`, `E2`, `E4`, `E5`, `E8`, `T4`, `T7`):
+
+### 1. Generation Pipeline Fixes (G1–G11, G13, G15, T7)
+- **`LiteLLMAdapter` (`src/model_adapters/litellm_adapter.py`):**
+  - Made `load_dotenv()` and `litellm` imports lazy (`T7`).
+  - Replaced hardcoded `"num_ctx": 2048` with config-driven `num_ctx` (`8192` in `configs/models.yaml`) and flagged `truncated_input=True` whenever `prompt_eval_count >= num_ctx` (`G1`).
+  - Disabled Ollama thinking mode (`think: false`) for Qwen3, extracted `<think>...</think>` reasoning separately from `text`, recorded `done_reason` / `output_truncated`, and flagged `language_drift` on Bangla prompts (`G2`).
+  - Removed temperature mutations across retries (`G3`) and added `scripts/check_reproducibility.py`.
+  - Removed the `reasoning_content` fallback so reasoning-only outputs fail explicitly with `reasoning_only=True` (`G4`).
+  - Queried Ollama `/api/show` to capture real model digests (`G6`).
+- **Cache, Runner & Locks (`src/hashing.py`, `src/runner/cache.py`, `src/runner/generate.py`, `src/runner/run.py`):**
+  - Bound cache keys to `model_version` digest, `num_ctx`, `max_tokens`, `template_hash`, and `config_hash` (`G7`); stored and restored full generation metadata in `metadata_json` instead of fabricating whitespace token counts or `latency_ms=None` (`G6`).
+  - Reused one adapter instance per `model_id` (`G9`); made retrieval logging idempotent across resumes (`G8`); raised explicitly on corrupt resume records and logged previously swallowed exceptions across `locks.py`, `retriever.py`, `index.py`, and `embedder.py` (`G10`).
+  - Replaced `os.statvfs` with cross-platform `shutil.disk_usage`, removed hardcoded `C:\Users\AKiB\...` path in `scripts/download_bge_m3.py` (`G15`), stopped gitignoring `locks/`, regenerated valid JSON locks, enforced `verify_locks` on test runs, wrote `run_manifest.json`, and added `test_split_access_log.md` (`G11`, `T4`).
+  - Standardized concise short-answer prompt wording across `bn` and `banglish` (`G13`) with `scripts/check_prompt_parity.py`.
+
+### 2. Evaluator & Cluster-Aware Statistics (E1, E2, E4, E5, E8)
+- Created [`src/eval/matcher.py`](src/eval/matcher.py) and updated [`scripts/rule_based_eval.py`](scripts/rule_based_eval.py): strips `<think>` blocks and prefixes, normalizes Bengali/ASCII digits and small spelled-out numbers, checks `gold_aliases` and `gold_facts`, rejects hedged multi-candidate lists, excludes `"error"`/`"ত্রুটি"`/`"sorry"` from abstention cues, and separates appropriate abstention (`A`, gold missing) from unnecessary refusal (`R`, gold retrieved in `C1/C2/C3`).
+- Upgraded [`src/eval/metrics.py`](src/eval/metrics.py) with `overall_accuracy`, `hallucination_among_answered`, `appropriate_abstention_rate`, `unnecessary_refusal_rate`, `compute_risk_coverage_summary`, and deduplicated retrieval Recall@k / MRR.
+- Added `cluster_bootstrap_ci`, `clustered_paired_test`, and `adjust_p_values` (Holm-Bonferroni / BH) to [`src/eval/stats.py`](src/eval/stats.py) and wired them into [`scripts/export_tables.py`](scripts/export_tables.py).
+- Added [`scripts/analyze_register_dispersion.py`](scripts/analyze_register_dispersion.py) for direct `bn` vs `banglish` cosine dispersion measurement.
+
 
 
 

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "ollama/qwen3:1.7b",
+    "revision": "main",
+    "version": "ollama/qwen3:1.7b"
+  },
+  {
+    "id": "ollama/gemma3:4b",
+    "revision": "main",
+    "version": "ollama/gemma3:4b"
+  }
+]

@@ -1,4 +1,4 @@
-Tumi ekjon helpful Bangla assistant. Nicher promangulo bebohar kore proshner uttor dao.
+Tumi ekjon helpful Bangla assistant. Nicher promangulo bebohar kore proshner shonkhepe shorasori shothik uttor dao.
 
 Proman:
 {retrieved_context}

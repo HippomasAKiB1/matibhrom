@@ -124,7 +124,7 @@ class Annotation(BaseModel):
     codebook_version: str = CODEBOOK_VERSION
     generation_id: str
     annotator_id: str
-    labeler_type: Literal["human", "llm"] = "human"
+    labeler_type: Literal["human", "llm", "rule"] = "rule"
     correctness: Literal["correct", "partially_correct", "incorrect"] | None = None
     hallucination: Literal["yes", "no"] | None = None
     error_type: Literal["H1", "H2", "H3", "H4", "H5", "A", "R", "none"] | None = None

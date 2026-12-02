@@ -14,7 +14,7 @@ ZIP_OUTPUT = os.path.join(PAPER_DIR, "matibhrom_manuscript.zip")
 
 MIKTEX_BIN = r"D:\GG\MikTex\miktex\bin\x64"
 WORKSPACE = os.path.abspath(".")
-COMPILED_DIR = os.path.join(WORKSPACE, "revision_audit", "compiled")
+COMPILED_DIR = os.path.join(WORKSPACE, "internal_ai_notes", "compiled")
 BUILD_TREE = os.path.join(COMPILED_DIR, "build_tree")
 PAGES_DIR = os.path.join(COMPILED_DIR, "pages")
 

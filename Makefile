@@ -7,8 +7,15 @@ test:
 	pytest --cov=src --cov-fail-under=80
 
 lint:
+	python scripts/secret_scan.py --root .
 	ruff check src/ tests/ scripts/
 	black --check src/ tests/ scripts/
+
+ci:
+	python scripts/secret_scan.py --root .
+	python -m src.validate_data --items data/dummy/items.jsonl --evidence data/dummy/evidence.jsonl --corpus data/dummy/corpus.jsonl
+	pytest tests/
+	python scripts/ci_smoke.py
 
 run-dev:
 	python -m src.runner.run --config configs/experiments.yaml --split dev

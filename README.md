@@ -25,7 +25,9 @@ The full academic manuscript is maintained in the [`paper/`](paper/) directory:
 
 ## 📊 Key Empirical Findings & Benchmark Highlights
 
-Across **$N = 4{,}560$ evaluated generations** on the held-out test benchmark across **Qwen 2.5 1.7B** and **Gemma 3 4B**, our empirical evaluations reveal:
+Across **$N = 4{,}560$ preliminary test generations** across **`ollama/qwen3:1.7b`** ($N=3,840$) and **`ollama/gemma3:4b`** ($N=720$) scored via an automatic rule-based substring matcher (`labeler_type="rule"`), exploratory baseline numbers show:
+
+> **Audit Notice:** See [`REMEDIATION_ROADMAP.md`](REMEDIATION_ROADMAP.md) for active methodological and benchmark remediation (including General-domain evidence expansion, pipeline fixes, same-item reruns, and pending real human double-annotation).
 
 ### Table 1: Cross-Model Scaling Comparison across Grounding Conditions
 | Condition | Description | Qwen 1.7B Hallucination [95% CI] | Gemma 4B Hallucination [95% CI] | Cross-Model Scaling Significance ($\chi^2$) |
@@ -39,7 +41,7 @@ Across **$N = 4{,}560$ evaluated generations** on the held-out test benchmark ac
 * **Emergence of Selective Abstention with Model Scale ($C_3$):** While smaller models struggle with negative constraints under distractor noise (Qwen 1.7B still hallucinates on 37.5% of queries), scaling to 4B parameters unlocks calibrated abstention (Gemma 4B drops hallucinations to **3.3%** with **92.8% abstention** and **53.8% selective accuracy**), demonstrating a scale-induced behavioral emergence ($p < 10^{-12}$).
 * **Linguistic Register Degradation (RQ1):** Informal Latin transliteration (*Banglish*) scatters multilingual dense embeddings (`bge-m3`), slashing retrieval recall from **66.7% to 30.0%** and triggering a severe factual hallucination surge across both architectures ($\chi^2 \approx 26.8, p < 10^{-6}$).
 * **High-Stakes Domain Disparity (RQ2):** Bangladeshi Legal statutory queries exhibit the most severe hallucination rates (69.6%--79.6%, selective accuracy $\le 9.2\%$), whereas General encyclopedic queries exhibit the highest grounding success (42.1%--62.5%).
-* **LLM-as-a-Judge Failure in Low-Resource Bengali:** Zero-shot automated evaluators achieve near-zero inter-annotator agreement ($\kappa \le 0.34$), establishing the critical requirement for deterministic gold-evidence verification.
+* **Rule-Based Evaluation Provenance:** Automated scoring uses `scripts/rule_based_eval.py` (`labeler_type="rule"`, `verified_by_human=False`); real human double-annotation ($\ge 2$ independent annotators, $\ge 30$ overlap items, $\kappa \ge 0.70$) is enforced by `scripts/compute_iaa.py` and remains pending team execution.
 
 ---
 
@@ -216,7 +218,7 @@ matibhrom/
 │   ├── make_splits.py             # Generate derived split datasets
 │   ├── make_synthetic_stress.py   # Generate synthetic stress test corpus
 │   ├── migrate_schema.py          # Validate / migrate older schema versions
-│   ├── reproduce_authoritative_eval.py # 1-command gold adjudication & stats synthesis
+│   ├── rule_based_eval.py          # Automatic substring & cue rule matcher (labeler_type="rule")
 │   └── sample_for_annotation.py   # Stratified annotation sampling (Scope A/B/C)
 ├── paper/                         # Academic publication manuscript & Overleaf bundle
 │   ├── .latexmkrc                 # Overleaf build configuration for XeLaTeX
@@ -429,7 +431,9 @@ This exports:
 To deterministically reproduce the authoritative test split results, McNemar paired significance tests, Table 1, Table 2, and high-resolution plots:
 ```bash
 # 1. Run authoritative gold-evidence evaluation & report synthesis
-python scripts/reproduce_authoritative_eval.py \
+python scripts/rule_based_eval.py \
+  --run-1 test_qwen1.7b_v1 --name-1 "Qwen3 1.7B" \
+  --run-2 test_gemma4b_stratified30_v1 --name-2 "Gemma 3 4B"
   --run-1 test_qwen1.7b_v1 --name-1 "Qwen 1.7B" \
   --run-2 test_gemma4b_stratified30_v1 --name-2 "Gemma 4B" \
   --out-dir test_publication_reports

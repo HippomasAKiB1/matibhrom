@@ -21,7 +21,12 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.eval.metrics import compute_metrics_by_group, generate_metrics_csv, generate_summary_markdown
+from src.eval.metrics import (
+    compute_metrics_by_group,
+    generate_metrics_csv,
+    generate_summary_markdown,
+    summarize_labeler_provenance,
+)
 from src.eval.report import generate_tokenization_report
 from src.validate_data import load_jsonl
 
@@ -41,8 +46,15 @@ def join_generations_and_annotations(
     item_domain = item_domain or {}
     gen_by_id = {g["generation_id"]: g for g in generations}
 
-    # Prefer verified/human labels over unverified LLM pre-labels for the
-    # same generation_id.
+    # Prefer real verified human labels (rank 2) > deterministic rule labels (rank 1) > unverified LLM pre-labels (rank 0).
+    def _labeler_rank(rec: dict) -> int:
+        lt = rec.get("labeler_type")
+        if lt == "human" and rec.get("verified_by_human") is True:
+            return 2
+        if lt == "rule":
+            return 1
+        return 0
+
     best: dict[str, dict] = {}
     for ann in annotations:
         gid = ann["generation_id"]
@@ -52,9 +64,7 @@ def join_generations_and_annotations(
         if existing is None:
             best[gid] = ann
             continue
-        existing_rank = 1 if existing.get("verified_by_human") or existing.get("labeler_type") == "human" else 0
-        new_rank = 1 if ann.get("verified_by_human") or ann.get("labeler_type") == "human" else 0
-        if new_rank > existing_rank:
+        if _labeler_rank(ann) > _labeler_rank(existing):
             best[gid] = ann
 
     joined = []
@@ -358,12 +368,18 @@ def main() -> None:
 
     if annotations:
         joined = join_generations_and_annotations(generations, annotations, item_domain)
+        provenance = summarize_labeler_provenance(joined)
         metrics_by_group = compute_metrics_by_group(joined, args.group_by, retrieval_logs)
         cis_by_group = compute_bootstrap_cis(joined, args.group_by)
         paired_results = compute_paired_comparisons(joined)
 
         generate_metrics_csv(metrics_by_group, reports_dir / "metrics.csv")
-        generate_summary_markdown(metrics_by_group, args.rq_findings, reports_dir / "summary.md")
+        generate_summary_markdown(
+            metrics_by_group,
+            args.rq_findings,
+            reports_dir / "summary.md",
+            provenance=provenance,
+        )
         write_latex_table(metrics_by_group, cis_by_group, reports_dir / "tables" / "primary_metrics.tex")
 
         # Also write domain metrics table if domain exists

@@ -7,6 +7,7 @@ from src.prompts.builder import PromptBuilder
 from src.runner.cache import GenerationCache
 from src.runner.generate import GenerationRunner
 from src.schema import Item
+from src.schema_version import SCHEMA_VERSION
 from src.validate_data import validate_artifact
 
 
@@ -33,7 +34,7 @@ def test_prompt_builder_builds_all_conditions():
     builder = PromptBuilder("configs/prompts")
     item = Item.model_validate(
         {
-            "schema_version": "1.0.0",
+            "schema_version": SCHEMA_VERSION,
             "item_id": "gen_0001",
             "domain": "general",
             "question_bn": "বাংলাদেশের জাতীয় ফুল কোনটি?",
@@ -75,7 +76,7 @@ def test_prompt_builder_builds_all_conditions():
 def test_generation_runner_emits_dummy_generations(tmp_path):
     item = Item.model_validate(
         {
-            "schema_version": "1.0.0",
+            "schema_version": SCHEMA_VERSION,
             "item_id": "gen_0001",
             "domain": "general",
             "question_bn": "বাংলাদেশের জাতীয় ফুল কোনটি?",

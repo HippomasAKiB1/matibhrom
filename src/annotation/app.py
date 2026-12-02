@@ -25,7 +25,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 import streamlit as st
 import yaml
 
-from src.annotation.auth import AuthError, authenticate, authenticate_with_role
+from src.annotation.auth import (
+    AuthError,
+    DEFAULT_MAX_LOGIN_ATTEMPTS,
+    authenticate,
+    authenticate_with_role,
+    require_adjudicator,
+)
 from src.annotation.store import AnnotationStore
 from src.schema import Annotation, Adjudication
 from src.schema_version import CODEBOOK_VERSION
@@ -228,7 +234,9 @@ def render_adjudication_queue(
     evidence_by_id: dict,
     adjudicator_id: str,
     codebook_version: str,
+    role: str = "adjudicator",
 ) -> None:
+    require_adjudicator(role)
     st.header("Adjudication Dashboard (§14.9)")
 
     # 1. Collect candidates for adjudication (§14.9 triggers)
@@ -341,16 +349,25 @@ def main() -> None:
 
     if "annotator_id" not in st.session_state:
         st.title("Matibhrom Annotation — Sign in")
+        failed_attempts = st.session_state.get("failed_login_attempts", 0)
+        if failed_attempts >= DEFAULT_MAX_LOGIN_ATTEMPTS:
+            st.error("Too many failed login attempts. Please restart the session or contact an administrator.")
+            st.stop()
         token = st.text_input("Annotator token", type="password")
-        if st.button("Sign in") and token:
+        if st.button("Sign in"):
             try:
                 annotator_id, role = authenticate_with_role(
-                    token, ann_config.get("auth", {"enabled": True}), args.tokens
+                    token,
+                    ann_config.get("auth", {"enabled": True}),
+                    args.tokens,
+                    failed_attempts=failed_attempts,
                 )
+                st.session_state["failed_login_attempts"] = 0
                 st.session_state["annotator_id"] = annotator_id
                 st.session_state["role"] = role
                 st.rerun()
             except AuthError as e:
+                st.session_state["failed_login_attempts"] = failed_attempts + 1
                 st.error(str(e))
         st.stop()
 
@@ -372,6 +389,7 @@ def main() -> None:
         mode = st.sidebar.radio("Navigation", ["Annotation", "Adjudication Queue"])
 
     if mode == "Adjudication Queue":
+        require_adjudicator(role)
         render_adjudication_queue(
             store=store,
             generations=generations,
@@ -379,6 +397,7 @@ def main() -> None:
             evidence_by_id=evidence_by_id,
             adjudicator_id=annotator_id,
             codebook_version=CODEBOOK_VERSION,
+            role=role,
         )
         return
 

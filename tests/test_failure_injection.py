@@ -120,8 +120,9 @@ def test_invalid_api_key_failure_no_cache_write(tmp_path):
         runner.generate_all()
 
     assert "AuthenticationError: 401" in str(exc_info.value)
-    # Check that no generation was written to generations.jsonl
+    # Check that no generation was written to generations.jsonl, only failures.jsonl
     assert not runner.generations_path.exists()
+    assert runner.failures_path.exists()
     # Check that cache is empty
     assert cache.count() == 0
     # Check that lock file was cleaned up

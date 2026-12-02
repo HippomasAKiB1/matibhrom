@@ -710,6 +710,46 @@ Continuing to complete and verify the RAG/retrieval pipeline and wire up real LL
 - **Implementation:** Evaluated local models on JSON codebook extraction. `ollama/gemma3:4b` achieved 100% parse success with strict adherence to Pydantic labels. Configured as `prelabel_model` in `configs/annotation.yaml`.
 - **Verification:** Ran test run `test_ollama_c0_v1` through generation, sampling, pre-labeling, and metrics/plots export. Observed authentic register degradation in Banglish (`qwen3:1.7b`), directly supporting RQ1.
 
+---
+
+## Session 4: Forensic Remediation — Stages 1 & 2 (Security, Hygiene & Scientific Integrity)
+
+Following an external audit documented in `REMEDIATION_ROADMAP.md`, executed Stage 1 (Security & Engineering Hygiene) and Stage 2 (Scientific Integrity & Provenance):
+
+### 1. Secret Hygiene & Release Packaging (S1, S3)
+- **What was wrong:** Root archive `matibhrom.zip` bundled `.env` (containing a live `OPENROUTER_API_KEY`) and `configs/annotation_tokens.json`; there was no `.dockerignore` and no automated secret scanner; `README.md` / notes contained de-anonymizing author/repo identifiers.
+- **What changed:**
+  - Deleted stale `matibhrom.zip` from disk; added `.dockerignore` excluding `.env`, `outputs/`, `locks/`, `configs/annotation_tokens.json`, `*.zip`, `internal_ai_notes/`.
+  - Implemented `scripts/secret_scan.py` (scanning text files and `.zip` contents for `sk-or-v1-`, `sk-proj-`, `hf_`, `AIza`, `ghp_`, `AKIA`, plus `.gitignore`/`.dockerignore` checks) and wired it into `Makefile` (`lint`, `ci`) and `scripts/ci_smoke.py`.
+  - Implemented `scripts/make_anonymous_release.py` to produce a scrubbed review copy free of author names, GitHub handles, lab names, and local Windows paths.
+- **How verified:** `python scripts/secret_scan.py --root .` exits 0 with zero findings; `test_secret_scan_detects_leaks_and_passes_repo` and `test_anonymous_release_scrubs_identifying_strings` pass. *User must still rotate the exposed OpenRouter key externally.*
+
+### 2. Token Authentication Hardening (S2)
+- **What was wrong:** `configs/annotation_tokens.json` stored plaintext test tokens (`test_token_annotator_1`, `test_token_adjudicator`), and `src/annotation/auth.py` matched plaintext dict keys directly without attempt limits or adjudication-view guards.
+- **What changed:**
+  - Removed plaintext tokens from `configs/annotation_tokens.json`.
+  - Rewrote `src/annotation/auth.py` to enforce salted `pbkdf2_sha256` hashes with `hmac.compare_digest`, reject plaintext token files, track failed login attempts (default lockout at 5 attempts), and enforce `require_adjudicator(role)`.
+  - Added `scripts/make_annotator_token.py` to provision random tokens and persist only salted hashes.
+  - Wired attempt lockout and `require_adjudicator` into `src/annotation/app.py`.
+- **How verified:** `test_auth_rejects_bad_token_and_unsafe_bind`, `test_role_auth_and_adjudication_save`, and `test_make_annotator_token_stores_salted_hash_only` pass.
+
+### 3. Generation Failure Handling & Test Suite Restoration (T1, G5 partial)
+- **What was wrong:** `src/runner/generate.py` wrote crashed/empty generations into `generations.jsonl` with `response="[ত্রুটি: ...]"`, causing resume to skip failed items and causing 3 failure-injection tests in `tests/test_failure_injection.py` to fail (`DID NOT RAISE RuntimeError`).
+- **What changed:**
+  - Updated `GenerationRunner._process_task` to write errors strictly to `outputs/{run_id}/failures.jsonl`, never to `generations.jsonl`, `cache.db`, or `existing_generations`, and raise `RuntimeError` when `raise_on_failure=True`.
+  - Added `pytest.importorskip("faiss")` to FAISS-dependent tests in `tests/test_annotation_and_rag.py` for CPU/non-FAISS environment portability.
+- **How verified:** Full `pytest` suite passes cleanly (`python -m pytest -v`).
+
+### 4. Schema v1.1.0 Migration & Elimination of Fabricated Human Labels (I1, I2, I3, I4)
+- **What was wrong:** `scripts/generate_expert_validation.py` and `scripts/reproduce_authoritative_eval.py` stamped automated substring matches as `labeler_type="human"` (`human_expert_1`, `expert_evaluator`, `verified_by_human=True`). Paper Section 7 and `FINAL_AUDIT.md` cited unsubstantiated $\kappa=0.812$ and LLM-judge $\kappa \le 0.34$ against those rule-generated labels.
+- **What changed:**
+  - Bumped `SCHEMA_VERSION` to `"1.1.0"` and expanded `Annotation.labeler_type` to `Literal["human", "llm", "rule"]` (default `"rule"`).
+  - Registered `1.0.0 -> 1.1.0` migrations in `scripts/migrate_schema.py` (converting `human_expert_1`, `expert_evaluator`, and gold-verified rule notes to `labeler_type="rule"`, `verified_by_human=False`, `annotator_id="rule:substring_v1"`). Migrated all `data/**/*.jsonl` and `outputs/` annotation files.
+  - Quarantined `scripts/generate_expert_validation.py` to `scripts/_legacy/generate_expert_validation.py` (raises `RuntimeError`), renamed `reproduce_authoritative_eval.py` to `scripts/rule_based_eval.py` (`labeler_type="rule"`), and quarantined `annotations_gold.jsonl` / `human_expert_1` / legacy test runs into `outputs/_legacy_unvalidated/` with an explanatory `README.md`.
+  - Hardened `src/eval/metrics.py` (`summarize_labeler_provenance`), `scripts/export_tables.py`, and `scripts/compute_iaa.py` (refuses to run without `>= 2` distinct verified human annotators and `>= 30` overlapping items; reports exact `n` per metric).
+  - Renamed `revision_audit/` to `internal_ai_notes/`, prepended AI-working-notes banners, struck unsupported `APPROVED` / $\kappa=0.812$ statements, updated `paper/` sections (`00`, `01`, `03`, `04`, `05`, `07`, `08`, `09`, `tables/`) to remove circular $\kappa_{\text{determ}}=1.000$ and unsupported human-ground-truth claims, corrected `Qwen 2.5 1.7B` -> `Qwen3 1.7B`, and expanded Limitations.
+- **Remaining open (Phases 3–5 in `REMEDIATION_ROADMAP.md`):** Generation pipeline fixes (G1–G15: `num_ctx`, disabling Qwen think mode, deterministic retries), evaluator normalization/abstention-refusal split (E1–E8), benchmark data fixes including **HUMAN-REQUIRED** General evidence & second Banglish review (B1–B9), and **HUMAN-REQUIRED** double-annotated pilot/main study (H1).
+
 
 
 

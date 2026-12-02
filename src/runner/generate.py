@@ -38,6 +38,7 @@ class GenerationRunner:
         retriever: Any | None = None,
         output_dir: str | Path = "outputs",
         workers: int = 1,
+        raise_on_failure: bool = True,
     ):
         self.run_id = run_id
         self.items = items
@@ -49,7 +50,9 @@ class GenerationRunner:
         self.retriever = retriever
         self.output_dir = Path(output_dir)
         self.workers = max(1, workers)
+        self.raise_on_failure = raise_on_failure
         self.generated_count = 0
+        self.failed_count = 0
         self.retrieval_logs: list[RetrievalLog] = []
 
         self._retrieval_lock = threading.Lock()
@@ -67,6 +70,7 @@ class GenerationRunner:
         self.locks_dir.mkdir(parents=True, exist_ok=True)
 
         self.generations_path = self.generations_dir / "generations.jsonl"
+        self.failures_path = self.output_dir / run_id / "failures.jsonl"
         self.corrupt_log_path = self.output_dir / run_id / "corrupt_lines.log"
 
         # Stale lock cleanup (§13.7):
@@ -244,34 +248,27 @@ class GenerationRunner:
                 logger.warning(f"Generation failure on item {item.item_id}, model {model_id}: {err_msg}")
                 resolved_model_version = result.model_version or model_version
                 timestamp = datetime.now(timezone.utc).isoformat()
-                generation = Generation(
-                    run_id=self.run_id,
-                    generation_id=generation_id,
-                    item_id=item.item_id,
-                    language=language,
-                    condition=condition,
-                    model_id=model_id,
-                    model_version=resolved_model_version,
-                    prompt=prompt,
-                    prompt_hash=hash_prompt(prompt),
-                    prompt_tokens=result.prompt_tokens or 0,
-                    response=result.text or f"[ত্রুটি: {err_msg}]",
-                    response_tokens=result.response_tokens or 0,
-                    evidence_ids_used=evidence_ids_used,
-                    temperature=params.get("temperature", 0.0),
-                    seed=params.get("seed", 42),
-                    max_tokens=params.get("max_tokens", 512),
-                    timestamp=timestamp,
-                    latency_ms=result.latency_ms,
-                    cost_usd=result.cost_usd,
-                    truncated_input=truncated_input,
-                    error=err_msg,
-                )
+                failure_record = {
+                    "run_id": self.run_id,
+                    "generation_id": generation_id,
+                    "item_id": item.item_id,
+                    "language": language,
+                    "condition": condition,
+                    "model_id": model_id,
+                    "model_version": resolved_model_version,
+                    "prompt_hash": hash_prompt(prompt),
+                    "error": err_msg,
+                    "timestamp": timestamp,
+                }
                 with self._generations_lock:
-                    write_jsonl_atomic(str(self.generations_path), generation.model_dump())
-                    flush_writer(self.generations_path)
-                    self.existing_generations[generation_id] = generation
-                return generation
+                    write_jsonl_atomic(str(self.failures_path), failure_record)
+                    flush_writer(self.failures_path)
+                    self.failed_count += 1
+                if self.raise_on_failure:
+                    raise RuntimeError(
+                        f"Generation failure on item {item.item_id}, model {model_id}: {err_msg}"
+                    )
+                return None
 
             resolved_model_version = result.model_version or model_version
             timestamp = datetime.now(timezone.utc).isoformat()

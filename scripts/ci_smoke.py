@@ -18,6 +18,7 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from src.schema_version import CODEBOOK_VERSION, SCHEMA_VERSION
 from src.validate_data import validate_artifact
 from src.schema import Item, Evidence, CorpusPassage, Generation, Annotation
 from src.prompts.builder import PromptBuilder
@@ -67,6 +68,12 @@ def run_smoke():
     print("RUNNING MATIBHROM CI SMOKE SUITE (OFFLINE / ZERO-NETWORK)")
     print("=" * 60)
 
+    # 0. Secret hygiene scan
+    from scripts.secret_scan import scan_tree
+    secret_findings = scan_tree(REPO_ROOT)
+    assert not secret_findings, f"Secret scan violations: {secret_findings}"
+    print("  -> Secret hygiene scan OK.")
+
     # 1. Validate dataset
     print("[1/6] Validating dummy dataset schemas and invariants...")
     data_dir = REPO_ROOT / "data" / "dummy"
@@ -85,23 +92,26 @@ def run_smoke():
         output_dir = tmp_path / "outputs"
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # 2. Generation loop with dummy adapter
+        # 2. Generation loop with dummy adapter (4 items * 2 langs * 4 conditions = 32 generations)
         print("[2/6] Running end-to-end generation runner (C0..C3, bn/banglish)...")
         prompt_builder = PromptBuilder(REPO_ROOT / "configs" / "prompts")
         cache = GenerationCache(tmp_path / "cache.db")
-        item = Item.model_validate({
-            "schema_version": "1.0.0",
-            "item_id": "smoke_item_01",
-            "domain": "general",
-            "question_bn": "বাংলাদেশের রাজধানী কী?",
-            "question_banglish": "Bangladesh er rajdhani ki?",
-            "gold_answer": "ঢাকা",
-            "evidence_id": "smoke_ev_01",
-            "answer_type": "entity",
-            "risk_tag": "normal",
-            "split": "dev",
-            "group_key": None,
-        })
+        items = [
+            Item.model_validate({
+                "schema_version": SCHEMA_VERSION,
+                "item_id": f"smoke_item_0{i}",
+                "domain": "general",
+                "question_bn": "বাংলাদেশের রাজধানী কী?",
+                "question_banglish": "Bangladesh er rajdhani ki?",
+                "gold_answer": "ঢাকা",
+                "evidence_id": f"smoke_ev_0{i}",
+                "answer_type": "entity",
+                "risk_tag": "normal",
+                "split": "dev",
+                "group_key": None,
+            })
+            for i in range(1, 5)
+        ]
         model_config = {
             "id": "dummy_model",
             "adapter": "dummy",
@@ -110,7 +120,7 @@ def run_smoke():
         retriever = DummyRetriever()
         runner = GenerationRunner(
             run_id=run_id,
-            items=[item],
+            items=items,
             languages=["bn", "banglish"],
             conditions=["C0", "C1", "C2", "C3"],
             models=[model_config],
@@ -121,7 +131,7 @@ def run_smoke():
             workers=2,
         )
         generations = runner.generate_all()
-        assert len(generations) == 8, f"Expected 8 generations, got {len(generations)}"
+        assert len(generations) == 32, f"Expected 32 generations, got {len(generations)}"
         assert runner.generations_path.exists(), "generations.jsonl missing"
         print(f"  -> Generated {len(generations)} records successfully.")
 
@@ -129,9 +139,9 @@ def run_smoke():
         print("[3/6] Running annotation plan sampling...")
         gen_dicts = [g.model_dump() for g in generations]
         primary = select_scope_a(gen_dicts, seed=42)
-        overlap = stratified_overlap(primary, fraction=0.5, seed=42)
+        overlap = stratified_overlap(primary, fraction=1.0, seed=42)
         overlap_ids = {g["generation_id"] for g in overlap}
-        assert len(primary) == 8
+        assert len(primary) == 32
         print(f"  -> Sampled {len(primary)} primary, {len(overlap)} overlap.")
 
         # 4. Synthesize annotations & test IAA
@@ -139,8 +149,8 @@ def run_smoke():
         annotations = []
         for g in generations:
             ann1 = {
-                "schema_version": "1.0.0",
-                "codebook_version": "1.0.0",
+                "schema_version": SCHEMA_VERSION,
+                "codebook_version": CODEBOOK_VERSION,
                 "generation_id": g.generation_id,
                 "annotator_id": "r1",
                 "labeler_type": "human",
@@ -165,7 +175,7 @@ def run_smoke():
         print("[5/6] Exporting metrics, tables, bootstrap CIs, and retrieval diagnostics...")
         reports_dir = output_dir / run_id / "reports"
         reports_dir.mkdir(parents=True, exist_ok=True)
-        item_domain = {item.item_id: item.domain}
+        item_domain = {it.item_id: it.domain for it in items}
         joined = join_generations_and_annotations(gen_dicts, annotations, item_domain)
         retrieval_logs = [l.model_dump() for l in runner.retrieval_logs]
 

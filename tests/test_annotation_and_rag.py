@@ -11,12 +11,13 @@ from src.prompts.builder import PromptBuilder
 from src.runner.cache import GenerationCache
 from src.runner.generate import GenerationRunner
 from src.schema import Annotation, Item
+from src.schema_version import SCHEMA_VERSION
 
 
 def _make_item(item_id="gen_0001", evidence_id="ev_gen_0001"):
     return Item.model_validate(
         {
-            "schema_version": "1.0.0",
+            "schema_version": SCHEMA_VERSION,
             "item_id": item_id,
             "domain": "general",
             "question_bn": "বাংলাদেশের জাতীয় ফুল কোনটি?",
@@ -155,14 +156,34 @@ def test_annotation_store_roundtrip_and_overlap_disagreement(tmp_path):
 
 
 def test_auth_rejects_bad_token_and_unsafe_bind(tmp_path):
+    from src.annotation.auth import hash_token
+
     tokens_path = tmp_path / "tokens.json"
-    tokens_path.write_text('{"tok123": "annotator_1"}', encoding="utf-8")
+    tokens_path.write_text(
+        json.dumps({"tokens": [{"annotator_id": "annotator_1", "role": "annotator", "token_hash": hash_token("tok123")}]}),
+        encoding="utf-8",
+    )
 
     auth_config = {"enabled": True, "provider": "token"}
     assert authenticate("tok123", auth_config, tokens_path) == "annotator_1"
 
     with pytest.raises(AuthError):
         authenticate("wrong_token", auth_config, tokens_path)
+
+    with pytest.raises(AuthError):
+        authenticate("", auth_config, tokens_path)
+
+    with pytest.raises(AuthError):
+        authenticate(None, auth_config, tokens_path)
+
+    with pytest.raises(AuthError):
+        authenticate("tok123", auth_config, tokens_path, failed_attempts=5, max_attempts=5)
+
+    # Plaintext token files must be rejected
+    plaintext_path = tmp_path / "plain_tokens.json"
+    plaintext_path.write_text('{"tok123": "annotator_1"}', encoding="utf-8")
+    with pytest.raises(AuthError):
+        authenticate("tok123", auth_config, plaintext_path)
 
     with pytest.raises(AuthError):
         assert_safe_to_disable_auth("0.0.0.0:8501", {"enabled": False})
@@ -172,14 +193,16 @@ def test_auth_rejects_bad_token_and_unsafe_bind(tmp_path):
 
 
 def test_role_auth_and_adjudication_save(tmp_path):
-    from src.annotation.auth import authenticate_with_role
+    from src.annotation.auth import authenticate_with_role, hash_token, require_adjudicator
     from src.schema import Adjudication
 
     tokens_path = tmp_path / "tokens.json"
     tokens_path.write_text(
         json.dumps({
-            "tok_ann": "annotator_1",
-            "tok_adj": {"annotator_id": "lead_adj", "role": "adjudicator"},
+            "tokens": [
+                {"annotator_id": "annotator_1", "role": "annotator", "token_hash": hash_token("tok_ann")},
+                {"annotator_id": "lead_adj", "role": "adjudicator", "token_hash": hash_token("tok_adj")},
+            ]
         }),
         encoding="utf-8",
     )
@@ -189,9 +212,14 @@ def test_role_auth_and_adjudication_save(tmp_path):
     assert user_id == "annotator_1"
     assert role == "annotator"
 
+    # Annotator role must fail when attempting to reach adjudication view
+    with pytest.raises(AuthError):
+        require_adjudicator(role)
+
     adj_id, adj_role = authenticate_with_role("tok_adj", auth_config, tokens_path)
     assert adj_id == "lead_adj"
     assert adj_role == "adjudicator"
+    require_adjudicator(adj_role)
 
     # Test adjudication record creation and store roundtrip
     store = AnnotationStore(tmp_path)
@@ -216,6 +244,7 @@ def test_role_auth_and_adjudication_save(tmp_path):
 
 
 def test_faiss_index_dimension_and_roundtrip(tmp_path):
+    pytest.importorskip("faiss")
     import numpy as np
     from src.rag.index import Index
 
@@ -242,6 +271,7 @@ def test_faiss_index_dimension_and_roundtrip(tmp_path):
 
 
 def test_retriever_chunked_corpus_and_evidence_id_matching(tmp_path):
+    pytest.importorskip("faiss")
     import json
     import numpy as np
     from src.rag.index import Index
@@ -335,32 +365,61 @@ def test_annotation_scopes():
 def test_compute_iaa_and_pilot_gate():
     from scripts.compute_iaa import compute_pairwise_iaa
 
-    # Case 1: High agreement (both raters agree on almost everything)
-    annotations_high = [
-        # gen_1: both say correct, no hallucination
-        {"generation_id": "g1", "annotator_id": "r1", "hallucination": "no", "correctness": "correct", "error_type": "none", "abstention_status": "none"},
-        {"generation_id": "g1", "annotator_id": "r2", "hallucination": "no", "correctness": "correct", "error_type": "none", "abstention_status": "none"},
-        # gen_2: both say yes hallucination, incorrect
-        {"generation_id": "g2", "annotator_id": "r1", "hallucination": "yes", "correctness": "incorrect", "error_type": "H1", "abstention_status": "none"},
-        {"generation_id": "g2", "annotator_id": "r2", "hallucination": "yes", "correctness": "incorrect", "error_type": "H1", "abstention_status": "none"},
-        # gen_3: both say no hallucination, correct
-        {"generation_id": "g3", "annotator_id": "r1", "hallucination": "no", "correctness": "correct", "error_type": "none", "abstention_status": "none"},
-        {"generation_id": "g3", "annotator_id": "r2", "hallucination": "no", "correctness": "correct", "error_type": "none", "abstention_status": "none"},
+    # 1. Refusal on non-human records (rule/llm)
+    rule_only = [
+        {"generation_id": f"g{i}", "annotator_id": "rule:substring_v1", "labeler_type": "rule", "verified_by_human": False, "hallucination": "no", "correctness": "correct"}
+        for i in range(35)
     ]
+    with pytest.raises(ValueError, match="distinct verified human"):
+        compute_pairwise_iaa(rule_only)
+
+    # 2. Refusal on single human annotator
+    single_human = [
+        {"generation_id": f"g{i}", "annotator_id": "h1", "labeler_type": "human", "verified_by_human": True, "hallucination": "no", "correctness": "correct"}
+        for i in range(35)
+    ]
+    with pytest.raises(ValueError, match="distinct verified human"):
+        compute_pairwise_iaa(single_human)
+
+    # 3. Refusal when overlapping items < 30
+    too_few = []
+    for i in range(10):
+        too_few.append({"generation_id": f"g{i}", "annotator_id": "h1", "labeler_type": "human", "verified_by_human": True, "hallucination": "no", "correctness": "correct", "error_type": "none", "abstention_status": "none"})
+        too_few.append({"generation_id": f"g{i}", "annotator_id": "h2", "labeler_type": "human", "verified_by_human": True, "hallucination": "no", "correctness": "correct", "error_type": "none", "abstention_status": "none"})
+    with pytest.raises(ValueError, match="at least 30"):
+        compute_pairwise_iaa(too_few)
+
+    # 4. High agreement across >= 30 verified human overlap items
+    annotations_high = []
+    for i in range(30):
+        hal = "yes" if i % 2 == 0 else "no"
+        corr = "incorrect" if hal == "yes" else "correct"
+        err = "H1" if hal == "yes" else "none"
+        for aid in ("h1", "h2"):
+            annotations_high.append({
+                "generation_id": f"g{i}",
+                "annotator_id": aid,
+                "labeler_type": "human",
+                "verified_by_human": True,
+                "hallucination": hal,
+                "correctness": corr,
+                "error_type": err,
+                "abstention_status": "none",
+            })
     res_high = compute_pairwise_iaa(annotations_high)
-    assert res_high["num_overlap_pairs"] == 3
+    assert res_high["num_overlap_items"] == 30
+    assert res_high["num_overlap_pairs"] == 30
+    assert res_high["metrics"]["hallucination"]["n"] == 30
     assert res_high["metrics"]["hallucination"]["cohens_kappa"] == 1.0
     assert res_high["metrics"]["correctness"]["cohens_kappa"] == 1.0
 
-    # Case 2: Poor agreement (conflicting ratings)
-    annotations_low = [
-        {"generation_id": "g1", "annotator_id": "r1", "hallucination": "yes", "correctness": "incorrect"},
-        {"generation_id": "g1", "annotator_id": "r2", "hallucination": "no", "correctness": "correct"},
-        {"generation_id": "g2", "annotator_id": "r1", "hallucination": "no", "correctness": "correct"},
-        {"generation_id": "g2", "annotator_id": "r2", "hallucination": "yes", "correctness": "incorrect"},
-    ]
+    # 5. Poor agreement across 30 overlap items
+    annotations_low = []
+    for i in range(30):
+        annotations_low.append({"generation_id": f"g{i}", "annotator_id": "h1", "labeler_type": "human", "verified_by_human": True, "hallucination": "yes", "correctness": "incorrect"})
+        annotations_low.append({"generation_id": f"g{i}", "annotator_id": "h2", "labeler_type": "human", "verified_by_human": True, "hallucination": "no", "correctness": "correct"})
     res_low = compute_pairwise_iaa(annotations_low)
-    assert res_low["num_overlap_pairs"] == 2
+    assert res_low["num_overlap_items"] == 30
     assert res_low["metrics"]["hallucination"]["cohens_kappa"] < 0.70
 
 

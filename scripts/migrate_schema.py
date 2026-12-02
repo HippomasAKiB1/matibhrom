@@ -1,30 +1,22 @@
 """
-Schema migration for Matibhrom JSONL records (README §9.1).
+Schema migration for Matibhrom JSONL records (README §9.1, I1 remediation).
 
 Every JSONL record carries `schema_version`. On startup, the runner and
 validator require all input records to match the current `SCHEMA_VERSION`
-(src/schema_version.py). If a record was produced under an older schema
-version, it must be migrated with this script before it can be used.
+(src/schema_version.py).
 
-As of this writing there is only ever one schema version (1.0.0) in the
-wild, so there are no migrations registered yet — this is the harness the
-README asks for ("write on demand"), ready for the first time
-SCHEMA_VERSION is bumped.
+Changelog:
+- 1.0.0 -> 1.1.0:
+  - Extended `Annotation.labeler_type` to `Literal["human", "llm", "rule"]`.
+  - Any rule-generated record previously stamped as `human` (`human_expert_1`,
+    `expert_evaluator`, or matching gold-verified rule notes) is corrected to
+    `labeler_type="rule"`, `verified_by_human=False`,
+    `annotator_id="rule:substring_v1"`.
 
 Usage:
-    # Report the schema_version distribution in a file, without changing it:
     python scripts/migrate_schema.py check data/dummy/items.jsonl
-
-    # Migrate a file's records up to the current SCHEMA_VERSION in place
-    # (writes a new file; never overwrites the input):
     python scripts/migrate_schema.py migrate data/dummy/items.jsonl \
         --record-type item --output data/dummy/items.migrated.jsonl
-
-To add a migration when SCHEMA_VERSION is bumped: write a function
-`(record: dict) -> dict` that upgrades one record from version A to the
-next version, and register it in MIGRATIONS[record_type][A]. Migrations
-are applied in a chain (A -> B -> C -> ...) until the record reaches
-`SCHEMA_VERSION`.
 """
 
 import argparse
@@ -36,7 +28,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.schema import (
-    Adjudication, Annotation, CorpusPassage, Evidence, Generation, Item, RetrievalLog,
+    Adjudication,
+    Annotation,
+    CorpusPassage,
+    Evidence,
+    Generation,
+    Item,
+    RetrievalLog,
 )
 from src.schema_version import SCHEMA_VERSION
 from src.validate_data import load_jsonl
@@ -51,15 +49,47 @@ RECORD_TYPES = {
     "adjudication": Adjudication,
 }
 
-# MIGRATIONS[record_type][from_version] = function(dict) -> dict (record at
-# the *next* version). Empty until SCHEMA_VERSION is first bumped past 1.0.0.
-MIGRATIONS: dict[str, dict[str, "callable"]] = {name: {} for name in RECORD_TYPES}
+FABRICATED_HUMAN_IDS = {"human_expert_1", "expert_evaluator"}
+
+
+def _bump_version_1_0_to_1_1(record: dict) -> dict:
+    updated = dict(record)
+    updated["schema_version"] = "1.1.0"
+    return updated
+
+
+def _migrate_annotation_1_0_to_1_1(record: dict) -> dict:
+    updated = dict(record)
+    updated["schema_version"] = "1.1.0"
+    ann_id = str(updated.get("annotator_id", ""))
+    notes = str(updated.get("notes", ""))
+    is_rule_stamped_human = (
+        ann_id in FABRICATED_HUMAN_IDS
+        or ann_id.startswith("rule:")
+        or "gold-verified" in notes.lower()
+    )
+    if is_rule_stamped_human:
+        updated["labeler_type"] = "rule"
+        updated["verified_by_human"] = False
+        if ann_id in FABRICATED_HUMAN_IDS or not ann_id.startswith("rule:"):
+            updated["annotator_id"] = "rule:substring_v1"
+        updated["notes"] = f"Migrated from {ann_id} (automated rule matcher, non-human)"
+    return updated
+
+
+MIGRATIONS: dict[str, dict[str, "callable"]] = {
+    "item": {"1.0.0": _bump_version_1_0_to_1_1},
+    "evidence": {"1.0.0": _bump_version_1_0_to_1_1},
+    "corpus": {"1.0.0": _bump_version_1_0_to_1_1},
+    "generation": {"1.0.0": _bump_version_1_0_to_1_1},
+    "retrieval_log": {"1.0.0": _bump_version_1_0_to_1_1},
+    "annotation": {"1.0.0": _migrate_annotation_1_0_to_1_1},
+    "adjudication": {"1.0.0": _bump_version_1_0_to_1_1},
+}
 
 
 def migrate_record(record: dict, record_type: str, target_version: str = SCHEMA_VERSION) -> dict:
-    """Apply registered migrations to `record` until it reaches
-    `target_version`. Raises if no migration path exists from its current
-    version."""
+    """Apply registered migrations to `record` until it reaches `target_version`."""
     migrations_for_type = MIGRATIONS.get(record_type, {})
     seen_versions = set()
     while record.get("schema_version") != target_version:
@@ -79,6 +109,30 @@ def migrate_record(record: dict, record_type: str, target_version: str = SCHEMA_
     return record
 
 
+def migrate_file_to_path(
+    input_path: Path,
+    record_type: str,
+    output_path: Path,
+    target_version: str = SCHEMA_VERSION,
+) -> tuple[int, int]:
+    """Migrate `input_path` JSONL records and validate against current schema."""
+    model_cls = RECORD_TYPES[record_type]
+    records = load_jsonl(input_path)
+    n_migrated = 0
+    n_unchanged = 0
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        for record in records:
+            if record.get("schema_version") != target_version:
+                record = migrate_record(record, record_type, target_version=target_version)
+                n_migrated += 1
+            else:
+                n_unchanged += 1
+            validated = model_cls.model_validate(record)
+            f.write(json.dumps(validated.model_dump(), ensure_ascii=False) + "\n")
+    return n_migrated, n_unchanged
+
+
 def cmd_check(args: argparse.Namespace) -> None:
     records = load_jsonl(Path(args.path))
     versions = Counter(r.get("schema_version", "<missing>") for r in records)
@@ -94,27 +148,17 @@ def cmd_migrate(args: argparse.Namespace) -> None:
         print(f"Unknown --record-type {record_type!r}. Choose from: {sorted(RECORD_TYPES)}", file=sys.stderr)
         sys.exit(1)
 
-    model_cls = RECORD_TYPES[record_type]
-    records = load_jsonl(Path(args.path))
-
-    output_path = Path(args.output) if args.output else Path(args.path).with_suffix(".migrated.jsonl")
-    if output_path == Path(args.path):
+    in_path = Path(args.path)
+    output_path = Path(args.output) if args.output else in_path.with_suffix(".migrated.jsonl")
+    if output_path.resolve() == in_path.resolve():
         print("Refusing to overwrite the input file. Pass --output to write elsewhere.", file=sys.stderr)
         sys.exit(1)
 
-    n_migrated = 0
-    n_unchanged = 0
-    with open(output_path, "w", encoding="utf-8") as f:
-        for record in records:
-            if record.get("schema_version") != SCHEMA_VERSION:
-                record = migrate_record(record, record_type)
-                n_migrated += 1
-            else:
-                n_unchanged += 1
-            validated = model_cls.model_validate(record)  # re-validate against current schema
-            f.write(json.dumps(validated.model_dump(), ensure_ascii=False) + "\n")
-
-    print(f"Wrote {len(records)} records to {output_path} ({n_migrated} migrated, {n_unchanged} already current).")
+    n_migrated, n_unchanged = migrate_file_to_path(in_path, record_type, output_path)
+    print(
+        f"Wrote {n_migrated + n_unchanged} records to {output_path} "
+        f"({n_migrated} migrated, {n_unchanged} already current)."
+    )
 
 
 def main() -> None:

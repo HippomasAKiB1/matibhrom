@@ -29,7 +29,7 @@ paper/
     ├── 04_methodology_and_framework.tex # C0-C3 formalization, metrics, equations, TikZ diagram & Algorithm 1
     ├── 05_empirical_results.tex # Cross-model findings, McNemar tests, Wilson CIs, retrieval diagnostics
     ├── 06_error_taxonomy.tex   # Fine-grained taxonomy (H1-H5, A, R) with verbatim Bengali case studies
-    ├── 07_evaluation_reliability.tex # Failure of LLM-as-a-Judge (kappa <= 0.34) & gold adjudication
+    ├── 07_evaluation_reliability.tex # Rule-based matcher provenance & pending human IAA protocol
     ├── 08_discussion_limitations.tex # Deployment implications, limitations, and mandatory ACL ethics
     └── 09_conclusion.tex       # Summary of theoretical and empirical contributions
 ```
@@ -55,7 +55,7 @@ The manuscript is configured with **dual-engine support**:
 ## 3. Key Publication Highlights
 
 * **Theoretical Framework:** Formulates 4 controlled grounding conditions: Closed-book ($C_0$), Oracle Grounding ($C_1$), Dense RAG with Distractors ($C_2$), and Selective Abstention ($C_3$).
-* **Empirical Rigor:** Full paired McNemar significance tests with Edwards' continuity correction ($\chi^2$) and 95% Wilson score confidence intervals on all metrics across $N = 4{,}560$ test generations.
-* **Core Discovery:** Model scaling from 1.7B to 4B parameters unlocks emergent selective abstention under noisy retrieval ($\chi^2 = 51.191, p = 8.38 \times 10^{-13}$), slashing hallucination from **37.5%** to **3.3%** with **92.8% abstention** and **53.8% selective accuracy**.
-* **Linguistic Asymmetry:** Demonstrates that informal Latin transliteration (Banglish) slashes dense retriever recall by $55\%$ ($66.7\% \rightarrow 30.0\%$) and induces significant factual degradation ($\chi^2 \approx 26.8, p < 10^{-6}$).
-* **Methodological Contribution:** Empirically demonstrates the failure of zero-shot LLM-as-a-judge evaluators in low-resource Bengali ($\kappa \le 0.34$), establishing the imperative for deterministic gold-evidence verification.
+* **Empirical Rigor:** Full paired McNemar significance tests with Edwards' continuity correction ($\chi^2$) and 95% Wilson score confidence intervals on all metrics across $N = 4{,}560$ preliminary rule-scored generations.
+* **Cross-Model Abstention Profile:** Evaluates `ollama/qwen3:1.7b` and `ollama/gemma3:4b` under $C_0$--$C_3$ across unequal test subsets ($N=3{,}840$ vs.\ $N=720$); controlled same-item reruns and human evaluation are tracked in `REMEDIATION_ROADMAP.md`.
+* **Linguistic Asymmetry:** Investigates how informal Latin transliteration (Banglish) affects dense retriever recall and factual accuracy.
+* **Methodological Provenance:** Explicitly separates automatic rule-based matching (`labeler_type="rule"`), unverified LLM pre-labels (`labeler_type="llm"`), and signed-in human annotations (`labeler_type="human"`, subject to $\kappa \ge 0.70$ IAA gate).
